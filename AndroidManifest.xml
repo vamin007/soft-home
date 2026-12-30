@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.softhome" android:versionCode="7" android:versionName="6.0">
+    <uses-sdk android:minSdkVersion="22" android:targetSdkVersion="22"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <!-- These two are granted over adb by install.sh: one to notice the Home button, one to rank apps. -->
+    <uses-permission android:name="android.permission.READ_LOGS"/>
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
+    <!-- To find movies, and the posters and icons of bookmarks, and for the browser. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+    <uses-feature android:name="android.software.leanback" android:required="false"/>
+    <application android:label="Soft Home" android:icon="@drawable/icon" android:banner="@drawable/banner"
+        android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <!-- When the Home button is pressed and memory is low, Fire OS force-stops the app on the screen. From
+             Soft Home's own page that is Soft Home, and the button would stay with Amazon until someone opened
+             it again. Fire OS leaves apps alone that say they deal with the Home button themselves. -->
+        <meta-data android:name="com.amazon.metadata.CUSTOM_HOME" android:value="dev.softhome.BootReceiver"/>
+        <activity android:name=".HomeActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <!-- In its own process and its own task: a heavy page can't slow down or crash the home screen, and
+             the Home button leaves it open. -->
+        <activity android:name=".BrowserActivity" android:exported="false" android:process=":web" android:launchMode="singleTask"
+            android:taskAffinity="dev.softhome.web" android:label="Soft Home browser" android:screenOrientation="landscape" android:hardwareAccelerated="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|uiMode"/>
+        <activity android:name=".ShareActivity" android:exported="true" android:label="Soft Home bookmarks" android:theme="@android:style/Theme.NoDisplay"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="text/plain"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".HomeService" android:exported="false"/>
+        <receiver android:name=".BootReceiver" android:exported="true">
+            <!-- Start-up is announced to one app at a time. The priority puts Soft Home first in line. -->
+            <intent-filter android:priority="999">
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

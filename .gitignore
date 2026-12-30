@@ -1,0 +1,5 @@
+build/
+key/
+tools/*.jar
+.DS_Store
+CHANGES-ON-THE-STICK.txt
