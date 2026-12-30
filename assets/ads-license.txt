@@ -1,3 +1,12 @@
+ads.bin is made from EasyList and StevenBlack/hosts.
+
+EasyList, by the EasyList authors (https://easylist.to/), is used under the Creative Commons
+Attribution-ShareAlike 3.0 license (https://creativecommons.org/licenses/by-sa/3.0/). Changed: only its
+rules for whole servers are used, without those it makes exceptions for, and each name is kept as a
+hash. ads.bin may be shared under the same license.
+
+StevenBlack/hosts (https://github.com/StevenBlack/hosts) is used under this license:
+
 The MIT License (MIT)
 
 Copyright © 2026 Steven Black

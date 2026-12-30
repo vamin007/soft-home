@@ -11,7 +11,7 @@ mkdir -p "$out"/{desk,classes,dex,res} build
 
 # The tests run while the app is being built, which is only kept if they pass.
 (
-  javac -nowarn -cp "$sdk" -d "$out/desk" src/dev/softhome/{Item,App,Mark,Art,Blocker,Host,Links,Maze,Net,Palette,Pen,Pointer,Rank,Rules,Site,Ui,Watch,Wiki}.java preview/*.java test/*.java
+  javac -nowarn -cp "$sdk" -d "$out/desk" src/dev/softhome/{Item,App,Mark,Art,Blocker,Host,Links,Maze,Net,Palette,Pen,Pointer,Rank,Rules,Site,Ui,Watch,Wiki}.java preview/*.java test/*.java tools/AdList.java
   java -Djava.awt.headless=true -cp "$out/desk:$sdk" dev.softhome.Tests assets ${1:+"$1"}
 ) &
 tests=$!

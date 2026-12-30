@@ -7,8 +7,8 @@ import java.util.Locale;
 
 /**
  * Knows the addresses that serve ads and trackers, and what counts as the same website. The list is about
- * ninety thousand names, so each is kept as five bytes of its hash, in order: half a megabyte, searched in
- * seventeen steps. The odds of a good address sharing those bytes with a bad one are one in ten million.
+ * 140,000 names, so each is kept as five bytes of its hash, in order: 0.7 megabytes, searched in eighteen
+ * steps. The odds of a good address sharing those bytes with a bad one are one in eight million.
  */
 final class Blocker {
     private static final int SIZE = 5;
@@ -81,5 +81,14 @@ final class Blocker {
 
     static boolean same(String a, String b) {
         return !clean(a).isEmpty() && site(a).equals(site(b));
+    }
+
+    /**
+     * Is a page about to be replaced by one nobody asked for? A page that hasn't been clicked may send its visitor
+     * on, as short links do, and so may what a followed link leads to. But after a click, a jump to a website that
+     * the link under the pointer doesn't name is an ad taking the page's place.
+     */
+    static boolean takeover(String site, String to, boolean clicked, boolean going, String link) {
+        return clicked && !going && !same(to, site) && !same(to, link);
     }
 }

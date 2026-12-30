@@ -73,6 +73,8 @@ public class BrowserActivity extends Activity {
         volatile String site = "";     // the host it shows; read by the engine's own threads
         String asked = "";             // the bookmark it was opened for
         boolean loading;
+        boolean clicked;               // someone has clicked on this page
+        boolean going;                 // it is on its way to another one, and what comes now are redirects
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -172,6 +174,7 @@ public class BrowserActivity extends Activity {
         if (!url.startsWith("http://") && !url.startsWith("https://")) return;
         allowed = Links.host(url);
         top().site = Links.host(url);
+        top().clicked = false;
         top().view.loadUrl(url);
         hideBar();
         int times = prefs.getInt("told", 0);
@@ -413,6 +416,8 @@ public class BrowserActivity extends Activity {
     private void click() {
         final long began = SystemClock.uptimeMillis();
         final View on = target();
+        top().clicked = true;
+        top().going = false;
         MotionEvent e = event(MotionEvent.ACTION_DOWN, InputDevice.SOURCE_TOUCHSCREEN, MotionEvent.TOOL_TYPE_FINGER, began, 0, 0);
         on.dispatchTouchEvent(e);
         e.recycle();
@@ -541,8 +546,23 @@ public class BrowserActivity extends Activity {
                 say("Blocked an ad from " + Links.host(url), 2500);
                 return true;
             }
+            String to = Links.host(url);
             // Some pages open what was clicked in a new window and turn themselves into an ad. Play still opens the first.
-            return SystemClock.elapsedRealtime() - blockedAt < 1500 && !Blocker.same(Links.host(url), t.site);
+            if (SystemClock.elapsedRealtime() - blockedAt < 1500 && !Blocker.same(to, t.site)) return true;
+            if (blocking && Blocker.takeover(t.site, to, t.clicked, t.going, link(v))) {
+                if (t == top()) blocked(url);
+                return true;
+            }
+            t.going = true;
+            return false;
+        }
+
+        /** The website that the link under the last click leads to. */
+        private String link(WebView v) {
+            Message m = main.obtainMessage();
+            v.requestFocusNodeHref(m);                       // fills it in before it returns
+            String url = m.getData().getString("url");
+            return url == null ? "" : Links.host(url);
         }
 
         /** Runs on the engine's own threads, for everything a page loads. */
@@ -554,6 +574,7 @@ public class BrowserActivity extends Activity {
         @Override
         public void onPageStarted(WebView v, String url, android.graphics.Bitmap icon) {
             t.site = Links.host(url);
+            t.clicked = t.going = false;
             t.loading = true;
             if (t == top()) bar(5);
         }

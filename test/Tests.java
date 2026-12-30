@@ -570,7 +570,8 @@ public final class Tests {
     private static void blocker(File file) throws Exception {
         Blocker b = new Blocker(java.nio.file.Files.readAllBytes(file.toPath()));
         for (String ad : new String[]{"doubleclick.net", "ad.doubleclick.net", "x.y.Doubleclick.net.", "googlesyndication.com", "pagead2.googlesyndication.com",
-                "popads.net", "www.popads.net", "popcash.net", "exoclick.com", "propellerads.com", "taboola.com"}) check(ad + " is an ad", b.blocks(ad));
+                "popads.net", "www.popads.net", "popcash.net", "exoclick.com", "propellerads.com", "taboola.com",
+                "12ezo5v60.com", "fvcwqkkqmuv.com", "ybs2ffs7v.com"}) check(ad + " is an ad", b.blocks(ad));
         for (String good : new String[]{"google.com", "www.wikipedia.org", "duckduckgo.com", "youtube.com", "i.ytimg.com", "googlevideo.com", "abcnews.com",
                 "espn.com", "cloudflare.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "code.jquery.com", "archive.org", "com", "net", "", "192.168.1.59"}) {
             check(good + " is no ad", !b.blocks(good));
@@ -585,8 +586,19 @@ public final class Tests {
         Blocker small = new Blocker(Blocker.pack(three));
         check("a list finds all it was made of", small.blocks("a.com") && small.blocks("b.net") && small.blocks("e.c.d.org") && !small.blocks("d.org") && !small.blocks("aa.com"));
 
+        Collection<String> rules = AdList.rules(Arrays.asList("||a.com^", "||b.net^$third-party", "||c.org^$popup,third-party", "||d.com^$image", "||e.com/ads/*",
+                "##.banner", "||f.com^", "@@||x.f.com^$document", "||g.co.uk^", "@@||g.co.uk/player.js$script", "||h.com^$domain=i.com", "! ||j.com^"));
+        check("a filter list gives whole servers, but none with exceptions: " + rules, rules.toString().equals("[a.com, b.net, c.org]"));
+
         check("the same website", Blocker.same("www.bbc.co.uk", "news.bbc.co.uk") && Blocker.same("a.example.com", "example.com") && Blocker.same("t.co", "t.co"));
         check("other websites", !Blocker.same("bbc.co.uk", "itv.co.uk") && !Blocker.same("a.com", "b.com") && !Blocker.same("192.168.1.59", "10.0.68.59") && !Blocker.same("", ""));
+
+        check("a click on nothing can't turn the page into an ad", Blocker.takeover("films.example", "ad.example", true, false, ""));
+        check("nor can a click on one of its own links", Blocker.takeover("films.example", "ad.example", true, false, "www.films.example"));
+        check("a link leads where it says", !Blocker.takeover("films.example", "player.example", true, false, "www.player.example"));
+        check("and its redirects go on from there", !Blocker.takeover("films.example", "other.example", true, true, "player.example"));
+        check("a page may move within its website", !Blocker.takeover("films.example", "www.films.example", true, false, ""));
+        check("a page nobody clicked may send its visitor on", !Blocker.takeover("short.example", "long.example", false, false, ""));
 
         String q = "https://find.example/?q=";
         check("an address is opened", Links.wanted("espn.com", q).equals("https://espn.com") && Links.wanted(" HTTP://a.b/C ", q).equals("http://a.b/C"));

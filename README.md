@@ -92,13 +92,17 @@ Chrome isn't made for a remote: its arrows only scroll. With `--enable-spatial-n
 | Rewind, forward | One screenful up or down. In a full-screen video, 10 seconds |
 | Play | Plays or pauses the video. Right after a pop-up was blocked, it opens that instead |
 
-**Why not Brave or DuckDuckGo.** This stick's own web engine is Chromium 108, while the newest Chrome for Android 5 is 95. Other browsers also don't let another app decide what Back and ☰ do. So this is Android's `WebView` with a different way to steer it, and adds under half a megabyte.
+**Why not Brave or DuckDuckGo.** This stick's own web engine is Chromium 108, while the newest Chrome for Android 5 is 95. Other browsers also don't let another app decide what Back and ☰ do. So this is Android's `WebView` with a different way to steer it, and adds under a megabyte.
 
 **Pointer.** Console browsers map how far a stick is pushed to speed. An arrow key only knows down and up, so `Pointer` uses how long it is held: a tap moves 12 pixels, then the speed rises along a smooth curve from 240 to 1500 pixels a second within one second. Turning a corner keeps half of the build-up. OK sends a touch, movement sends mouse-hover events (so menus open), and pushing against an edge sends mouse-wheel events at the pointer, which also scrolls boxes inside a page.
 
-**Ads.** `Blocker` knows 85,523 ad and tracker hosts from [StevenBlack/hosts](https://github.com/StevenBlack/hosts) (MIT licence, in `assets/ads-license.txt`). Each is kept as 5 bytes of a hash in sorted order, 428 KB in all, and found by binary search in 17 steps. `shouldInterceptRequest` answers those requests with nothing, so they never leave the stick. To renew the list: `java dev.softhome.AdList hosts.txt assets/ads.bin`.
+**Ads.** `Blocker` knows 140,385 ad and tracker hosts from [StevenBlack/hosts](https://github.com/StevenBlack/hosts) and [EasyList](https://easylist.to/) (licences in `assets/ads-license.txt`). The first list has the big ad networks. The second has the throwaway names like `12ezo5v60.com` that streaming sites load their pop-ups from: only 1 in 50 of them was on the first. Each host is kept as 5 bytes of a hash in sorted order, 702 KB in all, and found by binary search in 18 steps. `shouldInterceptRequest` answers those requests with nothing, so they never leave the stick. The answer is empty rather than an error, because some pages look for failed ad requests and then ask to turn the ad blocker off. To renew the list: `java dev.softhome.AdList hosts.txt easylist.txt assets/ads.bin`.
 
-**Pop-ups.** Streaming sites use new ad hosts every week, so a list isn't enough. A window that opens without a click is dropped. For one that opens after a click, an invisible web view finds out where it goes: the same website becomes a tab, anything else is blocked and offered on Play. For 1.5 seconds after that the page can't send itself to another website either (the "tab-under" trick). Links into other apps, downloads and message boxes are blocked, and the text of a message box is never shown, because in Soft Home's own style a fake warning would look real.
+**Pop-ups.** Streaming sites use new ad hosts every week, so a list isn't enough. A window that opens without a click is dropped. For one that opens after a click, an invisible web view finds out where it goes: the same website becomes a tab, anything else is blocked and offered on Play. For 1.5 seconds after that the page can't send itself to another website either (the "tab-under" trick).
+
+A page can also turn itself into an ad after a click, and leave nothing for Back to return to. `Blocker.takeover` stops that: once a page has been clicked, it may only move to another website if the link under the pointer leads there (the engine's hit test knows that). What a followed link redirects to is fine, and so is a page that sends its visitor on before any click, because short links do that. A blocked jump is offered on Play, like a pop-up.
+
+Links into other apps, downloads and message boxes are blocked, and the text of a message box is never shown, because in Soft Home's own style a fake warning would look real.
 
 **Its own process.** The browser runs in `:web`. A page that crashes doesn't take the Home button with it, and when the last tab closes the process ends and all of its memory (50 to 145 MB, depending on the page) is free again. At most three tabs are kept.
 
@@ -140,5 +144,5 @@ App banners come in every shape and colour, so nothing is designed by hand:
 | `test/` | ranking, Home button, navigation, bookmarks, layout and artwork checks; many inputs are copied from the stick and from real answers |
 | `preview/` | draws the screen on a computer |
 | `tools/get.sh` | downloads what the build needs, and checks it |
-| `tools/AdList.java` | turns a hosts file into `assets/ads.bin` |
+| `tools/AdList.java` | turns a hosts file and a filter list into `assets/ads.bin` |
 | `NOTICE.txt` | licences of FireFrame, the ad list and the two fonts |
