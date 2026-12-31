@@ -57,7 +57,8 @@ import java.util.List;
 
 /**
  * A web browser for a remote. The arrows steer a pointer, OK clicks, Back is the previous page and the
- * options button closes the tab. Holding OK opens a bar with the address and a few buttons.
+ * options button closes the tab. Pushing the pointer up past the top of the page, or holding OK, opens a
+ * bar with the address and a few buttons.
  *
  * It uses the stick's own web engine, and runs in a process of its own: a page that crashes or eats the
  * memory doesn't take the Home button with it, and closing the last tab gives all of it back.
@@ -65,7 +66,22 @@ import java.util.List;
 public class BrowserActivity extends Activity {
     private static final int MOST = 3;                       // tabs; more than that don't fit in memory
     private static final long HOLD = 550, IDLE = 3500;
-    private static final String SEARCH = "https://duckduckgo.com/?q=";
+    /** DuckDuckGo's page without scripts. The stick shows it in two or three seconds, and the usual one in eight. */
+    private static final String SEARCH = "https://html.duckduckgo.com/html/?q=";
+    /**
+     * Run on that page. Now and then it wants a puzzle solved first, and then the usual page takes its place. Its own
+     * search box sends the words in a way that Back can't return to, so it is told to put them in the address.
+     */
+    private static final String RESULTS = "(function(d){if(d.querySelector('[action*=anomaly]')){d.body.innerHTML='';"
+            + "location.replace('https://duckduckgo.com/?q='+encodeURIComponent(new URLSearchParams(location.search).get('q')))}"
+            + "else[].forEach.call(d.forms,function(f){f.method='get'})})(document)";
+    /**
+     * Run on every page. The TV's keyboard has no Enter, only a button that goes on to the next field. In a search
+     * box nobody wants that, so there the button searches.
+     */
+    private static final String BOXES = "addEventListener('focusin',function(e){var i=e.target;"
+            + "if(i.tagName=='INPUT'&&(i.type=='search'||[i.name,i.id,i.placeholder].some(function(s){"
+            + "return/^[qsk]$|search|query|keyword/i.test(s)})))i.enterKeyHint='search'},true)";
 
     /** One open page. */
     private final class Tab {
@@ -93,7 +109,7 @@ public class BrowserActivity extends Activity {
     private volatile String allowed = "";                    // an address someone asked for by name is never an ad
     private String waiting;                                  // the pop-up that was blocked last
     private long blockedAt;
-    private boolean okDown, okHeld;
+    private boolean okDown, okHeld, reaching, typing;
     private long lastFrame, lastHover;
     private boolean ticking;
 
@@ -102,6 +118,14 @@ public class BrowserActivity extends Activity {
         public void run() {
             okHeld = true;
             showBar();
+        }
+    };
+    private final Runnable reach = new Runnable() {
+        @Override
+        public void run() {
+            main.removeCallbacks(this);
+            if (reaching && pointer.y == 0) showBar();
+            reaching = false;
         }
     };
     private final Runnable hideToast = new Runnable() {
@@ -177,11 +201,9 @@ public class BrowserActivity extends Activity {
         top().clicked = false;
         top().view.loadUrl(url);
         hideBar();
-        int times = prefs.getInt("told", 0);
-        if (told || times > 5) return;                       // the buttons are explained the first six times
+        if (told) return;                                    // the buttons are explained each time the browser opens
         told = true;
-        prefs.edit().putInt("told", times + 1).apply();
-        say("OK clicks   ·   Back is the previous page   ·   ☰ closes the tab   ·   Hold OK for the address", 9000);
+        say("OK clicks   ·   Back is the previous page   ·   ☰ closes the tab   ·   Push the cursor up past the top to search", 9000);
     }
 
     private Tab top() {
@@ -300,7 +322,7 @@ public class BrowserActivity extends Activity {
                 return true;
             }
             if (first && key == KeyEvent.KEYCODE_DPAD_DOWN) {
-                hideBar();
+                if (!top().site.isEmpty()) hideBar();        // before the first page there is nothing under it
                 return true;
             }
             if (down && key == KeyEvent.KEYCODE_DPAD_RIGHT && address.isFocused()) {      // to the buttons, not through the text
@@ -346,7 +368,7 @@ public class BrowserActivity extends Activity {
 
     private void back() {
         if (full != null) leaveFull();
-        else if (bar.getVisibility() == View.VISIBLE && top().view.getUrl() != null) hideBar();
+        else if (bar.getVisibility() == View.VISIBLE && !top().site.isEmpty()) hideBar();
         else if (top().view.canGoBack()) top().view.goBack();
         else closeTab();
     }
@@ -370,6 +392,7 @@ public class BrowserActivity extends Activity {
         arrow.setTranslationX(pointer.x * px);
         arrow.setTranslationY(pointer.y * px);
         if (pointer.scrollX != 0 || pointer.scrollY != 0) scroll(pointer.scrollX, pointer.scrollY);
+        if (pointer.past(full == null && top().view.getScrollY() <= 0)) reach();
         boolean more = pointer.moving();
         // Menus that open under a pointer need to know where it is, though not sixty times a second.
         if (!more || now - lastHover > 70) {
@@ -378,6 +401,26 @@ public class BrowserActivity extends Activity {
         }
         if (more) Choreographer.getInstance().postFrameCallback(frame);
         else ticking = false;
+    }
+
+    /**
+     * The pointer is pushed past the top, so the address bar comes. A box inside the page may still have some way
+     * to go up, and only the page knows that. One that is too busy to answer isn't waited for.
+     */
+    private void reach() {
+        reaching = true;
+        main.postDelayed(reach, 250);
+        top().view.evaluateJavascript("(function(e){for(;e;e=e.parentElement)if(e.scrollTop>0)return 0;return 1})"
+                + "(document.elementFromPoint(innerWidth*" + pointer.x / Pointer.W + ",1))", new android.webkit.ValueCallback<String>() {
+            @Override
+            public void onReceiveValue(String top) {
+                if ("0".equals(top)) {
+                    reaching = false;
+                    pointer.yielded();
+                }
+                reach.run();
+            }
+        });
     }
 
     private void wake() {
@@ -480,6 +523,7 @@ public class BrowserActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean has) {
         super.onWindowFocusChanged(has);
+        if (has && typing && bar.getVisibility() == View.VISIBLE) type();
         if (has) return;
         pointer.stop();
         main.removeCallbacks(hold);
@@ -579,10 +623,17 @@ public class BrowserActivity extends Activity {
             if (t == top()) bar(5);
         }
 
+        /** A new page has just begun to arrive. */
+        @Override
+        public void doUpdateVisitedHistory(WebView v, String url, boolean again) {
+            v.evaluateJavascript(BOXES, null);
+        }
+
         @Override
         public void onPageFinished(WebView v, String url) {
             t.loading = false;
             if (t == top()) bar(100);
+            if (url.startsWith(SEARCH)) v.evaluateJavascript(RESULTS, null);
         }
 
         @Override
@@ -795,6 +846,7 @@ public class BrowserActivity extends Activity {
         address.setHint("Search or type an address");
         address.setHintTextColor(0xFFA3A8AD);
         address.setSingleLine(true);
+        address.setLongClickable(false);                     // that opens the keyboard with the old address still in it
         dress(address);
         address.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -805,6 +857,10 @@ public class BrowserActivity extends Activity {
         address.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override
             public boolean onEditorAction(TextView v, int action, KeyEvent e) {
+                if (action == EditorInfo.IME_ACTION_PREVIOUS) {      // what the TV's keyboard makes of Back
+                    keyboard().hideSoftInputFromWindow(address.getWindowToken(), 0);
+                    return true;
+                }
                 String s = v.getText().toString().trim();
                 if (e != null && e.getAction() != KeyEvent.ACTION_DOWN || s.isEmpty()) return true;
                 go(Links.wanted(s, SEARCH));
@@ -915,11 +971,13 @@ public class BrowserActivity extends Activity {
         top().view.requestFocus();
     }
 
-    /** Opens the TV's keyboard for the address. */
+    /** Opens the TV's keyboard for the address. It only comes to a window that has the focus, so this waits for that. */
     private void type() {
         address.postDelayed(new Runnable() {
             @Override
             public void run() {
+                typing = !hasWindowFocus();
+                if (typing) return;
                 address.requestFocus();
                 if (address.length() > 0) address.setHint(address.getText());       // the TV's keyboard can't replace what is selected
                 address.setText("");

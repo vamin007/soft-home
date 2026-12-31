@@ -420,7 +420,8 @@ final class Pictures {
     // ---- the artwork itself
 
     private Art art(Item a) throws Exception {
-        Art art = a instanceof Mark ? art(new File(marks, a.key())) : art(a.key());
+        Art art = a instanceof Browser ? art(BitmapFactory.decodeStream(ctx.getAssets().open("web.jpg")))
+                : a instanceof Mark ? art(new File(marks, a.key())) : art(a.key());
         if (art == null) throw new IOException("not a picture");
         return art;
     }

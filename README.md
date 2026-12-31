@@ -2,11 +2,11 @@
 
 A home screen for older Fire TV Sticks. It was made for a Fire TV Stick (2nd gen, model AFTT, Fire OS 5, Android 5.1, 0.9 GB of memory), where Amazon's own home screen can't be replaced, only covered.
 
-- The front row holds the five apps you use most and reorders itself.
+- The front row holds the four apps you use most and reorders itself. Next to them is the way onto the web.
 - The app you're on fills the background with its own artwork, which fades out towards its name.
 - Hold OK (or press Menu) on an app to add it to Live TV, hide it or see its details.
 - Bookmarks has two rows: movies and shows, which open in the app you watch them in, and websites, which open in Soft Home's own browser. The first website is a private (Incognito) tab in Chrome.
-- The browser has a pointer you steer with the arrows, blocks ads and pop-ups, goes back with Back and closes the tab with the options button (☰).
+- The browser has a cursor you steer with the arrows. Push it up past the top of a page and the search bar comes. It blocks ads and pop-ups, goes back with Back and closes the tab with the options button (☰).
 
 ## Build and install
 
@@ -52,7 +52,7 @@ Points come from Android's own usage history (`UsageStatsManager`), so the row i
 
 The logarithm makes a daily habit beat one long film. Android keeps the same minutes in daily, weekly, monthly and yearly records, so each coarser record only adds what the finer ones don't cover. Android 5.1 also returns the end of older records as a length instead of a date, which `Rank.Span` corrects.
 
-If fewer than five apps have points, the latest opened fill the row. Tiles never move while someone is using the remote.
+If fewer than four apps have points, the latest opened fill the row. Its last place is always the browser's. Tiles never move while someone is using the remote.
 
 "Last opened" doesn't come from that history, because its times drift. The stick keeps no time while it has no power: it starts with an old time and gets the right one from the internet a little later. Android then takes the clock to have been changed and moves its whole history forward by the difference, so after a restart yesterday's apps seemed to have been opened minutes ago. All apps move by the same amount, so the ranking isn't affected. For the date, `Watch` sees each app come to the front, whoever opened it, and `Store.arrived` writes down the time itself.
 
@@ -79,14 +79,14 @@ What leaves the stick: the letters typed on that page go to Wikipedia, a saved t
 
 Chrome opens a private tab for another app only after its welcome screen has been answered once. Until then the Incognito tile opens that screen.
 
-Chrome isn't made for a remote: its arrows only scroll. With `--enable-spatial-navigation` they jump from link to link, and OK opens one. Chrome reads such options from `/data/local/tmp/chrome-command-line`, but only while it is set as the debug app (`am set-debug-app --persistent com.android.chrome`). The Menu button opens Chrome's menu from any page, which is the way to a new tab.
+Chrome isn't made for a remote: its arrows only scroll. With `--enable-spatial-navigation` they jump from link to link, and OK opens one. Chrome reads such options from `/data/local/tmp/chrome-command-line`, but only while it is set as the debug app (`am set-debug-app --persistent com.android.chrome`). The Menu button opens Chrome's menu from any page, which is the way to a new tab. On Chrome's start page none of this helps: the arrows reach the buttons in the corners, but not the search box in the middle. That is why Soft Home's own browser has a tile on Home. In Chrome it helps to make `https://www.google.com` the homepage (Chrome's settings, Homepage): the house then leads to a page whose search box the arrows do reach, with Down twice.
 
 ### Browser (`BrowserActivity`, `Pointer`, `Blocker`)
 
 | Button | What it does |
 |---|---|
-| Arrows | Steer the pointer. At an edge the page scrolls |
-| OK | Clicks. Held down, it opens a bar: address, reload, bookmark, ads on or off, forget sites |
+| Arrows | Steer the pointer. At an edge the page scrolls, and past the top of the page a bar comes: address and search, reload, bookmark, ads on or off, forget sites |
+| OK | Clicks. Held down, it opens the bar from anywhere |
 | Back | Leaves a full-screen video, else the previous page, else closes the tab |
 | Options (☰) | Closes the tab at once, whatever the page tries. After the last tab, Soft Home is back |
 | Rewind, forward | One screenful up or down. In a full-screen video, 10 seconds |
@@ -95,6 +95,12 @@ Chrome isn't made for a remote: its arrows only scroll. With `--enable-spatial-n
 **Why not Brave or DuckDuckGo.** This stick's own web engine is Chromium 108, while the newest Chrome for Android 5 is 95. Other browsers also don't let another app decide what Back and ☰ do. So this is Android's `WebView` with a different way to steer it, and adds under a megabyte.
 
 **Pointer.** Console browsers map how far a stick is pushed to speed. An arrow key only knows down and up, so `Pointer` uses how long it is held: a tap moves 12 pixels, then the speed rises along a smooth curve from 240 to 1500 pixels a second within one second. Turning a corner keeps half of the build-up. OK sends a touch, movement sends mouse-hover events (so menus open), and pushing against an edge sends mouse-wheel events at the pointer, which also scrolls boxes inside a page.
+
+**The bar.** Nobody guesses that OK can be held, but everybody looks for a search bar at the top. So it comes when the pointer is pushed past the top of the page: with a new press at the edge, or after 0.4 seconds of holding on (`Pointer.past`). While the page can still scroll up, it does that instead. The engine knows how far the page is. For a scrolling box on part of the page a small script asks, and if the page is too busy to answer, the bar comes after a quarter of a second anyway.
+
+**Searching.** Words go to DuckDuckGo's page for browsers without JavaScript. On this stick its results are there 2.5 seconds after pressing Go, and those of the usual page after 8. Now and then the plain page wants a puzzle solved first; then the usual page takes its place.
+
+**The TV's keyboard.** It has no Enter key, only a button that goes on to the next field, which in a search box does nothing anyone can see. So a script marks the search boxes of every page (`enterkeyhint`), and there that button searches. Back arrives as "go to the previous field", so the address field closes the keyboard then. And if it is asked for before the window has the focus, the keyboard never comes, so `type` waits for that.
 
 **Ads.** `Blocker` knows 140,385 ad and tracker hosts from [StevenBlack/hosts](https://github.com/StevenBlack/hosts) and [EasyList](https://easylist.to/) (licences in `assets/ads-license.txt`). The first list has the big ad networks. The second has the throwaway names like `12ezo5v60.com` that streaming sites load their pop-ups from: only 1 in 50 of them was on the first. Each host is kept as 5 bytes of a hash in sorted order, 702 KB in all, and found by binary search in 18 steps. `shouldInterceptRequest` answers those requests with nothing, so they never leave the stick. The answer is empty rather than an error, because some pages look for failed ad requests and then ask to turn the ad blocker off. To renew the list: `java dev.softhome.AdList hosts.txt easylist.txt assets/ads.bin`.
 
@@ -110,7 +116,7 @@ Ads and trackers that aren't on the list still load. espn.com turns this browser
 
 ### Artwork (`Art`, `Pictures`)
 
-App banners come in every shape and colour, so nothing is designed by hand:
+App banners come in every shape and colour, so nothing is designed by hand, except the picture of the browser's own tile (`assets/web.jpg`):
 
 - `Art` trims see-through edges, reads the colour at the rim and the strongest colour, and builds a tile and a 1920×1080 background from them. Movie posters get upright tiles, and hang in front of their own blurred colours as a background.
 - Most banners are only 320×180, so logos are enlarged four times (`Art.enlarge`). Plain scaling makes that blurry, and sharpening alone makes it bumpy. So each pixel is first averaged along its edge, whose direction comes from a structure tensor of the small picture, and then the step across the edge is made about two pixels wide again. Corners, where the edges don't agree on a direction, are left alone. Also, the flat colour behind a logo is toned down so that it doesn't glare.

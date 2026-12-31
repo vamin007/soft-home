@@ -149,6 +149,8 @@ final class Store implements Host {
 
     private void prepare() {
         List<Item> shown = new ArrayList<Item>(ui.shown()), all = new ArrayList<Item>(ui.apps);
+        shown.add(0, ui.web);
+        all.add(ui.web);
         shown.addAll(ui.marks);
         all.addAll(ui.marks);
         pictures.prepare(shown, all);

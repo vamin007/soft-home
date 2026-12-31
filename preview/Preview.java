@@ -76,6 +76,9 @@ final class Preview implements Host {
             apps.add(a);
         }
         Collections.sort(apps, (a, b) -> a.label.compareToIgnoreCase(b.label));
+        Art web = ArtSheet.read(new File(args[1], "web.jpg"));
+        host.arts.put(host.ui.web.key(), web);
+        host.ui.web.accent = web.accent;
         host.ui.setApps(apps);
         host.ui.setMarks(new ArrayList<>(Arrays.asList(Mark.incognito())));
         if (args.length > 5) host.bookmarks(new File(args[5]));

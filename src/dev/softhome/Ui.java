@@ -20,8 +20,8 @@ final class Ui {
     static final int LIST = 0, MOVIE = 1, SITE = 2, WHERE = 3;
     /** Where the focus is: the tabs at the top, an app's options, or the page itself. */
     static final int TABS = 0, OPTIONS = 1, CELLS = 2;
-    /** Apps in a row, and so in the front row. */
-    static final int COLS = 5;
+    /** Apps in the front row. The place after them is the web's. */
+    static final int FRONT = 4;
 
     static final int TILE = 0, LINE = 1, KEY = 2, RESULT = 3;
     private static final int FIND = 1, STORE = 2, TV = 3, PLUS = 4, SECRET = 5, LETTER = 6;
@@ -86,6 +86,7 @@ final class Ui {
     List<App> apps = new ArrayList<>();
     final List<Cell> cells = new ArrayList<>();
     List<Mark> marks = new ArrayList<>();
+    final Item web = new Browser();
     int tab = HOME, step = LIST, zone = CELLS, sel, act;
     boolean showHidden;
     String query = "";
@@ -160,7 +161,7 @@ final class Ui {
     private void rank() {
         List<App> shown = new ArrayList<>();
         for (App a : apps) if (!a.hidden) shown.add(a);
-        front = new ArrayList<>(host.mostUsed(shown, COLS));
+        front = new ArrayList<>(host.mostUsed(shown, FRONT));
         shown.removeAll(front);
         Collections.sort(shown, new Comparator<App>() {
             @Override
@@ -170,7 +171,7 @@ final class Ui {
                 return a.label.compareToIgnoreCase(b.label);
             }
         });
-        while (front.size() < COLS && !shown.isEmpty()) front.add(shown.remove(0));
+        while (front.size() < FRONT && !shown.isEmpty()) front.add(shown.remove(0));
     }
 
     /** The Home button: back to the front row, with fresh ranking. */
@@ -313,8 +314,10 @@ final class Ui {
     private void homePage() {
         List<App> rest = new ArrayList<>();
         for (App a : apps) if ((!a.hidden || showHidden) && !front.contains(a)) rest.add(a);
+        List<Item> first = new ArrayList<Item>(front);
+        first.add(web);
         float y = 0;
-        if (!front.isEmpty()) y = tiles("Most used", y, front, TILE_W, TILE_H, 0);
+        if (!front.isEmpty()) y = tiles("Most used", y, first, TILE_W, TILE_H, 0);
         if (!rest.isEmpty()) tiles(showHidden ? "More apps, hidden ones too" : "More apps", y, rest, TILE_W, TILE_H, 0);
     }
 
@@ -443,7 +446,7 @@ final class Ui {
 
     String[] options() {
         Cell c = current();
-        if (!scrolls() || c == null || c.item == null || step == WHERE) return new String[0];
+        if (!scrolls() || c == null || c.app == null && c.mark == null || step == WHERE) return new String[0];
         if (c.mark != null) {
             String remove = sure ? "Press again to remove" : "Remove";
             if (c.mark.movie) return new String[]{"Open", "Change app", remove};
@@ -608,7 +611,8 @@ final class Ui {
         say("");
         opening = i;
         if (i instanceof App) host.open((App) i);
-        else host.open((Mark) i, browser);
+        else if (i instanceof Mark) host.open((Mark) i, browser);
+        else host.web();
     }
 
     // ---- bookmarks
@@ -931,7 +935,7 @@ final class Ui {
 
         float quiet = 1 - optionsIn;
         pen.text(fit(meta(c), TEXT, Pen.LIGHT, TITLE_W), M, META, TEXT, Palette.alpha(p.body, in), Pen.LIGHT, Pen.LEFT);
-        if (c.item == null || opening != null) return;
+        if (c.app == null && c.mark == null || opening != null) return;
         if (quiet > 0) {
             String hint = step == WHERE ? way(c.app) : "Hold OK for options";
             pen.text(hint, M, META + 46, 24, Palette.alpha(p.rest, 0.85f * quiet * in), Pen.LIGHT, Pen.LEFT);
@@ -1000,6 +1004,7 @@ final class Ui {
         if (c.item == null) return c.detail;
         if (opening != null) return "Opening…";
         if (c.mark != null) return about(c.mark);
+        if (c.app == null) return "Steer a cursor with the arrows. Blocks most ads";
         if (zone == OPTIONS) {
             String version = c.app.version.isEmpty() ? "" : "Version " + c.app.version;
             return version + (version.isEmpty() || c.app.about.isEmpty() ? "" : ". ") + c.app.about;
@@ -1058,10 +1063,13 @@ final class Ui {
             pen.box(x, y, w, h, ROUND * grow, Palette.alpha(p.panel, bright));
             if (c.item == null) glyph(pen, c.glyph, x + w / 2, y + h / 2, Palette.alpha(p.on, bright), 0.8f * grow, 3.5f);
             else if (site) symbol(pen, c.mark, x + w / 2, y + h * 0.41f, grow, Palette.alpha(p.on, bright));
-            else words(pen, c.label, x + w / 2, y + h / 2, w - 36, grow, Palette.alpha(p.body, bright));
+            else if (c.item != web) words(pen, c.label, x + w / 2, y + h / 2, w - 36, grow, Palette.alpha(p.body, bright));
         }
         if (picture != null) pen.image(picture, x, y, w, h, bright * c.seen);
-        if (site) pen.text(fit(c.label, 23 * grow, Pen.REGULAR, w - 40), x + w / 2, y + h * 0.87f, 23 * grow, Palette.alpha(p.body, bright), Pen.REGULAR, Pen.CENTER);
+        if (site || c.item == web) {
+            int ink = site || picture == null ? p.body : 0xFFFFFFFF;       // the browser's picture is dark on every page
+            pen.text(fit(c.label, 23 * grow, Pen.REGULAR, w - 40), x + w / 2, y + h * 0.87f, 23 * grow, Palette.alpha(ink, bright), Pen.REGULAR, Pen.CENTER);
+        }
         if (c.shine > 0 && c.shine < 1 && lit > 0) pen.shine(x, y, w, h, ROUND * grow, c.shine);
         if (lit > 0.01f) {
             pen.frame(x - 5.5f, y - 5.5f, w + 11, h + 11, ROUND * grow + 5.5f, 3, Palette.alpha(p.on, lit * show * 0.95f));

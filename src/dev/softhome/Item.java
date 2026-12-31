@@ -1,6 +1,6 @@
 package dev.softhome;
 
-/** Something with a tile and a cover: an app, or a bookmark. */
+/** Something with a tile and a cover: an app, a bookmark, or the browser. */
 abstract class Item {
     String label = "";
     int code;                    // goes up when its artwork changes

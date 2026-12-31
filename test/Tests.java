@@ -245,14 +245,20 @@ public final class Tests {
     private static void remote() {
         Stick s = new Stick(17, 5);
         Ui ui = s.ui;
-        check("the front row is the most used, in order", row(ui, 0).equals(s.best));
-        check("every app is there once", ui.cells.size() == 17 && new HashSet<>(ids(ui)).size() == 17);
+        check("the front row is the most used, in order", row(ui, 0).equals(s.best.subList(0, 4)));
+        check("and ends with the web", ui.cells.get(4).item == ui.web && ui.cells.get(4).y == 0);
+        check("every app is there once", ui.cells.size() == 18 && new HashSet<>(ids(ui)).size() == 17);
         check("Home starts on the most used app", s.at().equals("app16"));
         for (int i = 0; i < 6; i++) ui.move(Ui.RIGHT);
-        check("right stops at the end of the row", s.at().equals("app12"));
+        check("right stops at the end of the row", s.at().equals("web"));
+        ui.hold();
+        check("the web has nothing to hold", ui.options().length == 0 && ui.zone == Ui.CELLS);
+        ui.ok();
+        check("and opens the browser", s.log.contains("web"));
+        ui.calm();
         ui.move(Ui.DOWN);
         ui.move(Ui.UP);
-        check("down and up come back to the same app", s.at().equals("app12"));
+        check("down and up come back to the same tile", s.at().equals("web"));
         ui.move(Ui.UP);
         check("up from the front row reaches the tabs", ui.zone == Ui.TABS);
         for (int i = 0; i < 3; i++) ui.move(Ui.RIGHT);
@@ -269,14 +275,14 @@ public final class Tests {
         check("holding OK shows options", ui.zone == Ui.OPTIONS && ui.options().length == 4);
         ui.move(Ui.RIGHT);
         ui.ok();
-        check("hiding an app takes it off the page", !ids(ui).contains("app15") && ui.cells.size() == 16);
-        check("and the front row fills up again", row(ui, 0).size() == 5);
+        check("hiding an app takes it off the page", !ids(ui).contains("app15") && ui.cells.size() == 17);
+        check("and the front row fills up again", row(ui, 0).size() == 4 && ui.cells.get(4).item == ui.web);
         ui.showHidden = true;
         ui.refresh();
         check("show hidden brings it back at the end", ids(ui).contains("app15") && !row(ui, 0).contains("app15"));
 
         s = new Stick(17, 2);
-        check("a short history is topped up with the latest opened", row(s.ui, 0).equals(Arrays.asList("app16", "app15", "app0", "app4", "app8")));
+        check("a short history is topped up with the latest opened", row(s.ui, 0).equals(Arrays.asList("app16", "app15", "app0", "app4")));
         App known = new App(), old = new App();
         known.opened = NOW - 3600000;
         known.before = old.before = NOW;                     // Android's record, moved forward by a restart
@@ -284,7 +290,7 @@ public final class Tests {
         check("a time from Android alone isn't shown", Ui.last(old, NOW).equals("Not opened lately"));
         check("an app without any record", Ui.last(new App(), NOW).equals("Not opened yet"));
         s = new Stick(3, 3);
-        check("three apps make one row", s.ui.cells.size() == 3);
+        check("three apps make one row with the web", s.ui.cells.size() == 4 && s.ui.cells.get(3).y == 0);
 
         s = new Stick(17, 5);
         s.best.remove(0);
@@ -508,6 +514,15 @@ public final class Tests {
         return down;
     }
 
+    /** Steers until the address bar is asked for, on a page that is at its top or not. Returns after how long, or -1. */
+    private static int past(Pointer p, boolean top, int ms) {
+        for (int t = 0; t < ms; t += 16) {
+            p.step(16);
+            if (p.past(top)) return t;
+        }
+        return -1;
+    }
+
     private static void pointer() {
         Pointer p = new Pointer();
         float x = p.x, y = p.y;
@@ -565,6 +580,34 @@ public final class Tests {
         check("a corner keeps some speed", p.x == x && turned > 1.5f * (q.y - Pointer.H / 2f));
         p.step(100000);
         check("a frame that comes late is no leap", p.y - y - turned < 100);
+
+        // past the top of a page there is the address bar
+        p = new Pointer();
+        p.press(0, -1);
+        check("on the way up it doesn't come", past(p, true, 400) < 0 && p.y > 0);
+        while (p.y > 0) p.step(16);
+        int wait = past(p, true, 3000);
+        check("holding on at the top brings it: " + wait, wait > 250 && wait < 700);
+        check("once", past(p, true, 3000) < 0);
+        p.yielded();
+        wait = past(p, true, 3000);
+        check("or again, when it was a box on the page that scrolled: " + wait, wait > 250 && wait < 700);
+        p.release(0, -1);
+        steer(p, 100);
+        p.press(0, -1);
+        check("another press at the top brings it at once", past(p, true, 100) == 0);
+        p.release(0, -1);
+        steer(p, 100);
+        p.press(0, -1);
+        check("a page that can still scroll does that instead", past(p, false, 3000) < 0);
+        wait = past(p, true, 3000);
+        check("and it comes a moment after the page has stopped: " + wait, wait > 250 && wait < 700);
+        for (int[] way : new int[][]{{0, 1}, {1, 0}, {-1, 0}}) {
+            p = new Pointer();
+            p.y = 0;
+            p.press(way[0], way[1]);
+            check("no other direction brings it", past(p, true, 3000) < 0);
+        }
     }
 
     private static void blocker(File file) throws Exception {
